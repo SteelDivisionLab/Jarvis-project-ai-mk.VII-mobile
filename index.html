@@ -1,0 +1,1863 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. — AI Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --cyan: #00d4ff;
+    --cyan2: #00aacc;
+    --cyan-dim: rgba(0,212,255,0.12);
+    --cyan-glow: rgba(0,212,255,0.4);
+    --red: #ff3a3a;
+    --amber: #ffaa00;
+    --bg: #020d14;
+    --bg2: #041520;
+    --grid: rgba(0,212,255,0.04);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scanline effect */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.07) 2px,
+      rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+    animation: scanlines 8s linear infinite;
+  }
+  @keyframes scanlines {
+    0% { background-position: 0 0; }
+    100% { background-position: 0 100px; }
+  }
+
+  .app {
+    position: relative; z-index: 2;
+    width: 100vw; height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px;
+    gap: 12px;
+  }
+
+  /* ─── Header ─── */
+  .header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(0,212,255,0.2);
+    padding-bottom: 10px;
+    animation: fadeIn 1s ease both;
+  }
+  .header-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: var(--cyan);
+    text-shadow: 0 0 20px var(--cyan-glow), 0 0 40px var(--cyan-glow);
+  }
+  .header-sub {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: rgba(0,212,255,0.5);
+    margin-top: 2px;
+  }
+  .status-pills {
+    display: flex; gap: 10px;
+  }
+  .pill {
+    font-size: 9px;
+    letter-spacing: 2px;
+    padding: 4px 10px;
+    border: 1px solid rgba(0,212,255,0.3);
+    color: rgba(0,212,255,0.6);
+    animation: blink-pill 3s ease infinite;
+  }
+  .pill.online { border-color: #00ff88; color: #00ff88; animation: none; }
+  @keyframes blink-pill {
+    0%,100% { opacity: 0.6; } 50% { opacity: 1; }
+  }
+
+  /* ─── Main Arc Reactor ─── */
+  .reactor-zone {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    animation: fadeIn 1.2s ease both;
+  }
+
+  .reactor-outer {
+    position: relative;
+    width: 220px; height: 220px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  #reactorCanvas {
+    position: absolute; inset: 0;
+    width: 220px; height: 220px;
+    cursor: pointer;
+    border-radius: 50%;
+  }
+
+  /* Outer glow ring */
+  .reactor-glow-ring {
+    position: absolute;
+    width: 220px; height: 220px;
+    border-radius: 50%;
+    box-shadow: 0 0 0px rgba(255,160,0,0);
+    transition: box-shadow 0.4s ease;
+    pointer-events: none;
+  }
+  .reactor-glow-ring.listening {
+    box-shadow: 0 0 30px rgba(255,60,60,0.5), 0 0 60px rgba(255,60,60,0.2);
+  }
+  .reactor-glow-ring.speaking {
+    box-shadow: 0 0 40px rgba(255,160,0,0.7), 0 0 80px rgba(255,100,0,0.3);
+    animation: glow-pulse 0.5s ease infinite alternate;
+  }
+  @keyframes glow-pulse {
+    from { box-shadow: 0 0 30px rgba(255,160,0,0.5), 0 0 60px rgba(255,100,0,0.2); }
+    to   { box-shadow: 0 0 55px rgba(255,180,0,0.9), 0 0 110px rgba(255,120,0,0.4); }
+  }
+
+  /* ─── Frequency bars ─── */
+  .freq-bars {
+    display: flex; gap: 3px; align-items: flex-end;
+    height: 36px; opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .freq-bars.show { opacity: 1; }
+  .freq-bar {
+    width: 4px; border-radius: 2px 2px 0 0;
+    background: var(--cyan);
+    box-shadow: 0 0 6px var(--cyan-glow);
+    height: 4px;
+    transition: height 0.08s;
+  }
+  .freq-bars.speaking .freq-bar {
+    background: var(--amber);
+    box-shadow: 0 0 6px rgba(255,170,0,0.5);
+  }
+
+  /* ─── Status line ─── */
+  .status-line {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: rgba(0,212,255,0.6);
+    text-transform: uppercase;
+    min-height: 18px;
+    text-align: center;
+  }
+  .status-line.listening { color: var(--red); text-shadow: 0 0 8px rgba(255,58,58,0.5); }
+  .status-line.speaking  { color: var(--amber); text-shadow: 0 0 8px rgba(255,170,0,0.5); }
+  .status-line.error     { color: var(--red); }
+
+  /* ─── Sleep overlay ─── */
+  .sleep-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: #000;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 28px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 1.2s ease;
+  }
+  .sleep-overlay.active { opacity: 1; pointer-events: all; }
+
+  .sleep-reactor {
+    position: relative; width: 120px; height: 120px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sleep-ring {
+    position: absolute; border-radius: 50%;
+    border: 1px solid rgba(0,212,255,0.06);
+    animation: spin 30s linear infinite;
+  }
+  .sleep-ring-1 { width: 120px; height: 120px; }
+  .sleep-ring-2 { width: 90px;  height: 90px;  animation-direction: reverse; animation-duration: 20s; }
+  .sleep-core {
+    width: 50px; height: 50px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, rgba(0,212,255,0.06), #000);
+    border: 1px solid rgba(0,212,255,0.15);
+    box-shadow: 0 0 12px rgba(0,212,255,0.08);
+    animation: sleep-breathe 4s ease-in-out infinite;
+  }
+  @keyframes sleep-breathe {
+    0%,100% { box-shadow: 0 0 8px rgba(0,212,255,0.06); opacity: 0.5; }
+    50%      { box-shadow: 0 0 20px rgba(0,212,255,0.18); opacity: 1; }
+  }
+
+  .sleep-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 8px;
+    color: rgba(0,212,255,0.25);
+    text-transform: uppercase;
+    animation: sleep-breathe 4s ease-in-out infinite;
+  }
+  .sleep-hint {
+    font-size: 10px; letter-spacing: 3px;
+    color: rgba(0,212,255,0.12);
+    text-align: center; line-height: 2;
+  }
+  .sleep-clap-indicator {
+    display: flex; gap: 12px; align-items: center;
+    font-size: 9px; letter-spacing: 2px;
+    color: rgba(0,212,255,0.2);
+  }
+  .sleep-clap-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(0,212,255,0.15);
+    transition: background 0.1s, box-shadow 0.1s;
+  }
+  .sleep-clap-dot.flash {
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  .wake-flash {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,212,255,0.15);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.1s;
+  }
+  .wake-flash.show { opacity: 1; }
+
+  /* Sleep btn in controls */
+  .btn-ctrl.sleep-active { color: rgba(0,212,255,0.3); border-color: rgba(0,212,255,0.1); }
+
+  /* ─── Chat panel ─── */
+  .chat-panel {
+    width: 100%;
+    max-width: 700px;
+    flex: 1 1 0;
+    min-height: 0;
+    border: 1px solid rgba(0,212,255,0.15);
+    background: rgba(4,21,32,0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    animation: fadeIn 1.4s ease both;
+  }
+  .chat-panel::before {
+    content: 'COMMUNICATION LOG';
+    position: absolute; top: -1px; left: 20px;
+    font-size: 9px; letter-spacing: 3px;
+    background: var(--bg);
+    padding: 0 8px;
+    color: rgba(0,212,255,0.4);
+  }
+  .chat-inner {
+    flex: 1 1 0;
+    overflow-y: auto;
+    padding: 20px 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0,212,255,0.3) transparent;
+  }
+  .chat-inner::-webkit-scrollbar { width: 3px; }
+  .chat-inner::-webkit-scrollbar-thumb { background: rgba(0,212,255,0.3); }
+
+  .msg {
+    display: flex; flex-direction: column; gap: 3px;
+    animation: msg-in 0.25s ease both;
+    max-width: 85%;
+  }
+  @keyframes msg-in {
+    from { opacity: 0; transform: translateX(-8px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.assistant { align-self: flex-start; align-items: flex-start; }
+  .msg-label {
+    font-size: 9px; letter-spacing: 2px;
+    color: rgba(0,212,255,0.4);
+  }
+  .msg.user .msg-label { color: rgba(255,170,0,0.5); }
+  .msg-text {
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 8px 14px;
+    border: 1px solid rgba(0,212,255,0.2);
+    background: rgba(0,212,255,0.04);
+    color: rgba(0,212,255,0.9);
+    position: relative;
+  }
+  .msg.user .msg-text {
+    border-color: rgba(255,170,0,0.3);
+    background: rgba(255,170,0,0.05);
+    color: rgba(255,220,100,0.9);
+  }
+  /* corner accents */
+  .msg-text::before, .msg-text::after {
+    content: '';
+    position: absolute;
+    width: 6px; height: 6px;
+    border-color: var(--cyan);
+    border-style: solid;
+  }
+  .msg-text::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+  .msg-text::after  { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+  .msg.user .msg-text::before, .msg.user .msg-text::after {
+    border-color: var(--amber);
+  }
+
+  .thinking-msg .msg-text {
+    display: flex; gap: 6px; align-items: center;
+  }
+  .thinking-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 4px var(--cyan);
+    animation: tdot 1s ease infinite;
+  }
+  .thinking-dot:nth-child(2) { animation-delay: 0.15s; }
+  .thinking-dot:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes tdot {
+    0%,80%,100% { transform: scale(0.7); opacity: 0.4; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  /* ─── Bottom controls ─── */
+  .controls {
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid rgba(0,212,255,0.15);
+    padding-top: 10px;
+    animation: fadeIn 1.6s ease both;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .ctrl-group { display: flex; gap: 8px; align-items: center; }
+
+  .btn-ctrl {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    background: transparent;
+    color: rgba(0,212,255,0.6);
+    border: 1px solid rgba(0,212,255,0.25);
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    outline: none;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-ctrl::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--cyan-dim);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.2s;
+  }
+  .btn-ctrl:hover { color: var(--cyan); border-color: var(--cyan); }
+  .btn-ctrl:hover::before { transform: scaleX(1); }
+  .btn-ctrl:active { transform: scale(0.97); }
+  .btn-ctrl.muted { color: rgba(255,58,58,0.6); border-color: rgba(255,58,58,0.25); }
+
+  select.btn-ctrl {
+    appearance: none;
+    padding-right: 20px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(0,212,255,0.4)'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 6px center;
+  }
+
+  .sys-readout {
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: rgba(0,212,255,0.3);
+  }
+
+  /* ─── Provider config panel ─── */
+  .provider-panel {
+    width: 100%;
+    max-width: 700px;
+    border: 1px solid rgba(0,212,255,0.15);
+    background: rgba(4,21,32,0.5);
+    position: relative;
+    animation: fadeIn 0.8s ease both;
+  }
+  .provider-panel::before {
+    content: 'NEURAL CORE CONFIG';
+    position: absolute; top: -1px; left: 16px;
+    font-size: 9px; letter-spacing: 3px;
+    background: var(--bg); padding: 0 8px;
+    color: rgba(0,212,255,0.4);
+  }
+  .provider-inner {
+    padding: 14px 14px 10px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .provider-row {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  }
+  .provider-label {
+    font-size: 9px; letter-spacing: 2px;
+    color: rgba(0,212,255,0.4); white-space: nowrap; flex-shrink: 0; min-width: 60px;
+  }
+  .provider-select {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px; letter-spacing: 1px;
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.2);
+    color: var(--cyan); padding: 5px 8px; outline: none;
+    cursor: pointer; transition: border-color 0.2s;
+    flex-shrink: 0;
+  }
+  .provider-select:focus { border-color: rgba(0,212,255,0.5); }
+  .model-select {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px; letter-spacing: 1px;
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.2);
+    color: var(--cyan); padding: 5px 8px; outline: none;
+    cursor: pointer; transition: border-color 0.2s;
+    flex: 1; min-width: 0;
+  }
+  .model-select:focus { border-color: rgba(0,212,255,0.5); }
+  .apikey-input {
+    flex: 1; min-width: 0;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.2);
+    color: var(--cyan); padding: 6px 10px; outline: none;
+    letter-spacing: 1px; transition: border-color 0.2s;
+  }
+  .apikey-input::placeholder { color: rgba(0,212,255,0.25); font-size: 10px; }
+  .apikey-input:focus { border-color: rgba(0,212,255,0.5); }
+  .apikey-input.saved { border-color: rgba(0,255,136,0.35); color: #00ff88; }
+  .apikey-status {
+    font-size: 9px; letter-spacing: 2px;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .apikey-status.ok  { color: #00ff88; }
+  .apikey-status.err { color: var(--red); }
+
+  /* ─── Text input row ─── */
+  .text-input-row {
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    animation: fadeIn 1.5s ease both;
+  }
+  .text-input {
+    flex: 1;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-left: 2px solid rgba(0,212,255,0.4);
+    color: var(--cyan);
+    padding: 8px 12px;
+    outline: none;
+    letter-spacing: 1px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .text-input::placeholder { color: rgba(0,212,255,0.25); font-size: 11px; }
+  .text-input:focus {
+    border-color: rgba(0,212,255,0.5);
+    box-shadow: 0 0 10px rgba(0,212,255,0.08);
+  }
+  .btn-send {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    background: rgba(0,212,255,0.08);
+    border: 1px solid rgba(0,212,255,0.3);
+    color: var(--cyan);
+    padding: 8px 14px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+    outline: none;
+  }
+  .btn-send:hover { background: rgba(0,212,255,0.15); border-color: var(--cyan); }
+  .btn-send:active { transform: scale(0.97); }
+
+  /* ─── Wake word indicator ─── */
+  .wake-word-bar {
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    animation: fadeIn 1s ease both;
+  }
+  .wake-word-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: rgba(0,212,255,0.2);
+    border: 1px solid rgba(0,212,255,0.3);
+    flex-shrink: 0;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .wake-word-dot.active {
+    background: #00ff88;
+    border-color: #00ff88;
+    box-shadow: 0 0 8px #00ff88;
+  }
+  .wake-word-dot.detected {
+    background: var(--amber);
+    border-color: var(--amber);
+    box-shadow: 0 0 12px var(--amber);
+    animation: wake-flash-dot 0.3s ease;
+  }
+  @keyframes wake-flash-dot {
+    0%   { transform: scale(1.8); }
+    100% { transform: scale(1); }
+  }
+  .wake-word-label {
+    font-size: 9px; letter-spacing: 2px;
+    color: rgba(0,212,255,0.35);
+    flex: 1;
+  }
+  .wake-word-label.active { color: #00ff88; }
+  .wake-word-label.detected { color: var(--amber); }
+  .wake-word-input {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.15);
+    color: var(--cyan);
+    padding: 4px 8px;
+    outline: none;
+    letter-spacing: 1px;
+    width: 90px;
+    transition: border-color 0.2s;
+  }
+  .wake-word-input:focus { border-color: rgba(0,212,255,0.4); }
+  .wake-word-toggle {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px; letter-spacing: 2px;
+    background: transparent;
+    border: 1px solid rgba(0,212,255,0.2);
+    color: rgba(0,212,255,0.5);
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    outline: none;
+    white-space: nowrap;
+  }
+  .wake-word-toggle:hover { border-color: var(--cyan); color: var(--cyan); }
+  .wake-word-toggle.on { border-color: #00ff88; color: #00ff88; }
+
+  /* ─── Corner decorations ─── */
+  .corner {
+    position: fixed;
+    width: 40px; height: 40px;
+    pointer-events: none; z-index: 3;
+  }
+  .corner::before, .corner::after {
+    content: '';
+    position: absolute;
+    background: var(--cyan);
+    box-shadow: 0 0 6px var(--cyan);
+  }
+  .corner::before { width: 100%; height: 1px; top: 0; }
+  .corner::after  { width: 1px; height: 100%; left: 0; }
+  .corner.tl { top: 12px; left: 12px; }
+  .corner.tr { top: 12px; right: 12px; transform: scaleX(-1); }
+  .corner.bl { bottom: 12px; left: 12px; transform: scaleY(-1); }
+  .corner.br { bottom: 12px; right: 12px; transform: scale(-1); }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="corner tl"></div>
+<div class="corner tr"></div>
+<div class="corner bl"></div>
+<div class="corner br"></div>
+
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <div>
+      <div class="header-title">J.A.R.V.I.S.</div>
+      <div class="header-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+    </div>
+    <div class="status-pills">
+      <div class="pill online">ONLINE</div>
+      <div class="pill" id="micPill">MIC READY</div>
+      <div class="pill" id="aiPill">AI CORE</div>
+    </div>
+  </header>
+
+  <!-- Arc Reactor — golden sphere -->
+  <div class="reactor-zone">
+    <div class="reactor-outer">
+      <div class="reactor-glow-ring" id="glowRing"></div>
+      <canvas id="reactorCanvas" width="220" height="220" aria-label="Reaktor — klikněte pro aktivaci"></canvas>
+    </div>
+
+    <div class="freq-bars" id="freqBars">
+      <div class="freq-bar" id="fb0"></div>
+      <div class="freq-bar" id="fb1"></div>
+      <div class="freq-bar" id="fb2"></div>
+      <div class="freq-bar" id="fb3"></div>
+      <div class="freq-bar" id="fb4"></div>
+      <div class="freq-bar" id="fb5"></div>
+      <div class="freq-bar" id="fb6"></div>
+      <div class="freq-bar" id="fb7"></div>
+      <div class="freq-bar" id="fb8"></div>
+    </div>
+
+    <div class="status-line" id="statusLine">SYSTEM STANDBY — ACTIVATE CORE TO BEGIN</div>
+  </div>
+
+  <!-- Provider config -->
+  <div class="provider-panel">
+    <div class="provider-inner">
+      <div class="provider-row">
+        <span class="provider-label">PROVIDER</span>
+        <select class="provider-select" id="providerSel">
+          <option value="anthropic">[ ANTHROPIC ] CLAUDE</option>
+          <option value="openai">[ OPENAI ] GPT</option>
+          <option value="gemini">[ GOOGLE ] GEMINI</option>
+          <option value="deepseek">[ DEEPSEEK ]</option>
+        </select>
+        <select class="model-select" id="modelSel"></select>
+      </div>
+      <div class="provider-row">
+        <span class="provider-label">API KEY</span>
+        <input class="apikey-input" type="password" id="apiKeyInput" placeholder="paste your api key here..." autocomplete="off" spellcheck="false">
+        <span class="apikey-status" id="apiKeyStatus"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat -->
+  <div class="chat-panel">
+    <div class="chat-inner" id="chatInner">
+      <div class="msg assistant">
+        <div class="msg-label">J.A.R.V.I.S.</div>
+        <div class="msg-text">Good day. All systems operational. How may I assist you?</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Text input -->
+  <div class="text-input-row">
+    <input class="text-input" type="text" id="textInput" placeholder="// TYPE YOUR COMMAND HERE — OR USE VOICE CORE ABOVE" autocomplete="off" spellcheck="false">
+    <button class="btn-send" id="sendBtn">[ SEND ]</button>
+  </div>
+
+  <!-- Wake word bar -->
+  <div class="wake-word-bar">
+    <div class="wake-word-dot" id="wakeWordDot"></div>
+    <span class="wake-word-label" id="wakeWordLabel">WAKE WORD: OFFLINE</span>
+    <input class="wake-word-input" type="text" id="wakeWordInput" value="jarvis" maxlength="20" spellcheck="false" title="Oslovovací slovo">
+    <button class="wake-word-toggle" id="wakeWordToggle">[ ENABLE ]</button>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="ctrl-group">
+      <select class="btn-ctrl" id="langSel" aria-label="Jazyk">
+        <option value="cs-CZ">[ CS ] ČEŠTINA</option>
+        <option value="en-US">[ EN ] ENGLISH</option>
+        <option value="sk-SK">[ SK ] SLOVENČINA</option>
+        <option value="de-DE">[ DE ] DEUTSCH</option>
+      </select>
+      <button class="btn-ctrl" id="muteBtn">[ AUDIO ON ]</button>
+      <button class="btn-ctrl" id="clearBtn">[ CLEAR LOG ]</button>
+      <button class="btn-ctrl" id="sleepBtn">[ SLEEP ]</button>
+    </div>
+    <div class="sys-readout" id="sysReadout">SYS v2.0 // CLAUDE CORE ACTIVE</div>
+  </div>
+
+</div>
+
+<!-- Sleep overlay -->
+<div class="sleep-overlay" id="sleepOverlay">
+  <div class="sleep-reactor">
+    <div class="sleep-ring sleep-ring-1"></div>
+    <div class="sleep-ring sleep-ring-2"></div>
+    <div class="sleep-core"></div>
+  </div>
+  <div class="sleep-title">J.A.R.V.I.S.</div>
+  <div class="sleep-hint">SLEEP MODE ACTIVE<br>CLAP TWICE TO WAKE</div>
+  <div class="sleep-clap-indicator">
+    <div class="sleep-clap-dot" id="clap1dot"></div>
+    <span>CLAP</span>
+    <div class="sleep-clap-dot" id="clap2dot"></div>
+  </div>
+</div>
+<div class="wake-flash" id="wakeFlash"></div>
+
+<script>
+// ── DOM refs ──
+const reactorCanvas = document.getElementById('reactorCanvas');
+const glowRing   = document.getElementById('glowRing');
+const statusLine = document.getElementById('statusLine');
+const chatInner  = document.getElementById('chatInner');
+const freqBars   = document.getElementById('freqBars');
+const langSel    = document.getElementById('langSel');
+const muteBtn    = document.getElementById('muteBtn');
+const clearBtn   = document.getElementById('clearBtn');
+const sysReadout = document.getElementById('sysReadout');
+const providerSel= document.getElementById('providerSel');
+const modelSel   = document.getElementById('modelSel');
+const apiKeyInput= document.getElementById('apiKeyInput');
+const apiKeyStatus=document.getElementById('apiKeyStatus');
+const textInput  = document.getElementById('textInput');
+const sendBtn    = document.getElementById('sendBtn');
+
+// ── Canvas Reactor ──
+const ctx = reactorCanvas.getContext('2d');
+const CX = 110, CY = 110, R = 100;
+
+const reactor = {
+  mode: 'idle',      // idle | listening | speaking
+  scale: 1,          // current sphere scale
+  targetScale: 1,
+  energy: 0,         // 0–1 energy level
+  targetEnergy: 0,
+  t: 0,
+  nodes: [],
+  arcs: [],
+};
+
+// Generate random nodes on sphere surface
+function spherePoint(r, theta, phi) {
+  return {
+    x: CX + r * Math.sin(phi) * Math.cos(theta),
+    y: CY + r * Math.sin(phi) * Math.sin(theta),
+    z: r * Math.cos(phi),
+  };
+}
+
+// Build node network
+(function buildNodes() {
+  for (let i = 0; i < 52; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi   = Math.acos(2 * Math.random() - 1);
+    reactor.nodes.push({ theta, phi, speed: (Math.random() - 0.5) * 0.006, size: 1 + Math.random() * 1.5 });
+  }
+  // Define orbital arcs (tilted ellipses)
+  reactor.arcs = [
+    { tiltX: 0,    tiltY: 0,   tiltZ: 0,    speed: 0.008,  phase: 0 },
+    { tiltX: 0.9,  tiltY: 0,   tiltZ: 0.3,  speed: -0.012, phase: 1 },
+    { tiltX: 0,    tiltY: 0.7, tiltZ: 0.5,  speed: 0.007,  phase: 2 },
+    { tiltX: 1.2,  tiltY: 0.4, tiltZ: 0,    speed: -0.009, phase: 3 },
+    { tiltX: 0.4,  tiltY: 1.1, tiltZ: 0.8,  speed: 0.011,  phase: 4 },
+  ];
+})();
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function drawReactor(ts) {
+  reactor.t = ts * 0.001;
+  const s = reactor.scale;
+  const e = reactor.energy;
+  const t = reactor.t;
+
+  // — Colour palette (solid lines only, no gradients) —
+  let cMain, cDim, cBright, cAccent;
+  if (reactor.mode === 'listening') {
+    cMain   = `rgba(255,70,50,`;
+    cDim    = `rgba(200,40,30,`;
+    cBright = `rgba(255,130,110,`;
+    cAccent = `rgba(255,200,190,`;
+  } else if (reactor.mode === 'speaking') {
+    cMain   = `rgba(255,180,0,`;
+    cDim    = `rgba(200,120,0,`;
+    cBright = `rgba(255,230,80,`;
+    cAccent = `rgba(255,255,200,`;
+  } else {
+    cMain   = `rgba(255,165,30,`;
+    cDim    = `rgba(180,100,0,`;
+    cBright = `rgba(255,220,80,`;
+    cAccent = `rgba(255,245,180,`;
+  }
+
+  ctx.clearRect(0, 0, 220, 220);
+  const sr = R * s;
+
+  // ── Helper: stroke a line ──
+  function line(x1,y1,x2,y2,col,alpha,width) {
+    ctx.beginPath();
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x2,y2);
+    ctx.strokeStyle = col + alpha + ')';
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  // ── Helper: stroke an ellipse (no fill) ──
+  function ellipseStroke(cx,cy,rx,ry,rot,col,alpha,width) {
+    ctx.beginPath();
+    ctx.ellipse(cx,cy,rx,ry,rot,0,Math.PI*2);
+    ctx.strokeStyle = col + alpha + ')';
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  // ── Helper: small square marker ──
+  function square(x,y,size,col,alpha) {
+    ctx.strokeStyle = col + alpha + ')';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(x - size/2, y - size/2, size, size);
+  }
+
+  // ── Helper: diamond ──
+  function diamond(x,y,size,col,alpha,width) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - size);
+    ctx.lineTo(x + size, y);
+    ctx.lineTo(x, y + size);
+    ctx.lineTo(x - size, y);
+    ctx.closePath();
+    ctx.strokeStyle = col + alpha + ')';
+    ctx.lineWidth = width || 0.8;
+    ctx.stroke();
+  }
+
+  // ── Helper: tick mark on a circle ──
+  function ticksOnCircle(cx,cy,radius,count,len,rot,col,alpha,width) {
+    for (let i=0;i<count;i++) {
+      const a = rot + (i/count)*Math.PI*2;
+      const ox = Math.cos(a), oy = Math.sin(a);
+      line(cx + ox*radius, cy + oy*radius,
+           cx + ox*(radius+len), cy + oy*(radius+len),
+           col, alpha, width);
+    }
+  }
+
+  // ══════════════════════════════════════════════
+  // LAYER 1 — outermost boundary ring
+  // ══════════════════════════════════════════════
+  ellipseStroke(CX, CY, sr*1.08, sr*1.08, 0, cDim, 0.25, 0.5);
+
+  // Evenly-spaced short radial ticks around the outermost ring
+  ticksOnCircle(CX, CY, sr*1.08, 72, 3, t*0.04, cDim, 0.18, 0.5);
+  // Longer ticks every 8
+  ticksOnCircle(CX, CY, sr*1.08, 18, 7, t*0.04, cMain, 0.30, 0.7);
+
+  // ══════════════════════════════════════════════
+  // LAYER 2 — rotating hex-grid-like spokes
+  // ══════════════════════════════════════════════
+  const spokeRot1 = t * 0.22;
+  const spokeRot2 = t * -0.18;
+  for (let i=0;i<12;i++) {
+    const a = spokeRot1 + (i/12)*Math.PI*2;
+    const r0 = sr * 0.32;
+    const r1 = sr * 0.92;
+    const alpha = 0.06 + (i%2===0 ? 0.08 : 0) + e*0.06;
+    line(CX + Math.cos(a)*r0, CY + Math.sin(a)*r0,
+         CX + Math.cos(a)*r1, CY + Math.sin(a)*r1,
+         cDim, alpha, 0.6);
+  }
+  // Counter-rotating shorter spokes (offset by π/12)
+  for (let i=0;i<8;i++) {
+    const a = spokeRot2 + (i/8)*Math.PI*2 + Math.PI/8;
+    const r0 = sr * 0.45;
+    const r1 = sr * 0.82;
+    const alpha = 0.10 + e*0.12;
+    line(CX + Math.cos(a)*r0, CY + Math.sin(a)*r0,
+         CX + Math.cos(a)*r1, CY + Math.sin(a)*r1,
+         cMain, alpha, 0.7);
+  }
+
+  // ══════════════════════════════════════════════
+  // LAYER 3 — concentric precision rings
+  // ══════════════════════════════════════════════
+  const rings = [
+    { r: 0.95, w: 0.6, a: 0.55 },
+    { r: 0.88, w: 0.5, a: 0.35 },
+    { r: 0.76, w: 1.0, a: 0.60 },
+    { r: 0.62, w: 0.5, a: 0.40 },
+    { r: 0.50, w: 0.8, a: 0.55 },
+    { r: 0.38, w: 0.5, a: 0.45 },
+    { r: 0.26, w: 1.2, a: 0.70 },
+    { r: 0.15, w: 0.8, a: 0.60 },
+  ];
+  rings.forEach(({r,w,a}) => {
+    ellipseStroke(CX, CY, sr*r, sr*r, 0, cMain, a*(0.6 + e*0.4), w);
+  });
+
+  // ══════════════════════════════════════════════
+  // LAYER 4 — tilted orbital ellipses (hard lines)
+  // ══════════════════════════════════════════════
+  reactor.arcs.forEach((arc, i) => {
+    const angle = t * arc.speed * 60 + arc.phase;
+    const rx = sr * (0.86 + 0.05 * Math.sin(t * 0.4 + i));
+    const ry = sr * (0.22 + 0.04 * Math.cos(t * 0.3 + i));
+    const tiltAngle = arc.tiltZ + angle * 0.15;
+    const yScale = Math.cos(arc.tiltX + t * 0.025);
+    const alpha = 0.45 + e*0.35;
+
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(tiltAngle);
+    ctx.scale(1, yScale);
+
+    // Main orbital ring
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI*2);
+    ctx.strokeStyle = cMain + alpha + ')';
+    ctx.lineWidth = 0.8 + e*0.4;
+    ctx.stroke();
+
+    // Particle marker at orbit head — hard diamond
+    const px = rx, py = 0;
+    const sz = 2.5 + e * 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py - sz);
+    ctx.lineTo(px + sz, py);
+    ctx.lineTo(px, py + sz);
+    ctx.lineTo(px - sz, py);
+    ctx.closePath();
+    ctx.strokeStyle = cBright + (0.85 + e*0.15) + ')';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    // Tail tick marks on orbit
+    for (let k=1; k<=4; k++) {
+      const ta = -(k/14) * Math.PI * 2;
+      const tx2 = rx * Math.cos(ta), ty2 = ry * Math.sin(ta);
+      const tickLen = 3 - k*0.4;
+      const norm = Math.sqrt(tx2*tx2 + ty2*ty2);
+      const nx = ty2/norm, ny = -tx2/norm;
+      const tickAlpha = (0.5 - k*0.08) * alpha;
+      ctx.beginPath();
+      ctx.moveTo(tx2 - nx*tickLen, ty2 - ny*tickLen);
+      ctx.lineTo(tx2 + nx*tickLen, ty2 + ny*tickLen);
+      ctx.strokeStyle = cMain + tickAlpha + ')';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  });
+
+  // ══════════════════════════════════════════════
+  // LAYER 5 — rotating segmented rings (dashed look via arcs)
+  // ══════════════════════════════════════════════
+  // Outer segmented ring
+  {
+    const rot = t * 0.30;
+    const segs = 24;
+    const r = sr * 0.95;
+    for (let i=0; i<segs; i++) {
+      const a0 = rot + (i/segs)*Math.PI*2;
+      const a1 = rot + ((i+0.7)/segs)*Math.PI*2;
+      ctx.beginPath();
+      ctx.arc(CX, CY, r, a0, a1);
+      ctx.strokeStyle = cMain + (0.50 + e*0.30) + ')';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+  // Mid segmented ring (counter-rotating)
+  {
+    const rot = t * -0.45;
+    const segs = 16;
+    const r = sr * 0.76;
+    for (let i=0; i<segs; i++) {
+      const a0 = rot + (i/segs)*Math.PI*2;
+      const a1 = rot + ((i + (i%2===0?0.55:0.3))/segs)*Math.PI*2;
+      ctx.beginPath();
+      ctx.arc(CX, CY, r, a0, a1);
+      ctx.strokeStyle = cBright + (0.55 + e*0.35) + ')';
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+    }
+  }
+  // Inner segmented ring
+  {
+    const rot = t * 0.60;
+    const segs = 12;
+    const r = sr * 0.50;
+    for (let i=0; i<segs; i++) {
+      const a0 = rot + (i/segs)*Math.PI*2;
+      const a1 = rot + ((i+0.6)/segs)*Math.PI*2;
+      ctx.beginPath();
+      ctx.arc(CX, CY, r, a0, a1);
+      ctx.strokeStyle = cMain + (0.65 + e*0.25) + ')';
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+    }
+  }
+
+  // ══════════════════════════════════════════════
+  // LAYER 6 — cross-hatch radial structure
+  // ══════════════════════════════════════════════
+  // 4-axis cross locked to main rotation
+  const crossRot = t * 0.08;
+  for (let i=0;i<4;i++) {
+    const a = crossRot + (i/4)*Math.PI;
+    line(CX + Math.cos(a)*sr*0.18, CY + Math.sin(a)*sr*0.18,
+         CX + Math.cos(a)*sr*0.60, CY + Math.sin(a)*sr*0.60,
+         cBright, 0.45 + e*0.35, 0.8);
+    // Perpendicular micro-ticks along arm
+    for (let k=1;k<=3;k++) {
+      const d = sr*(0.20 + k*0.12);
+      const px = CX + Math.cos(a)*d, py = CY + Math.sin(a)*d;
+      const pa = a + Math.PI/2;
+      const tl = 3;
+      line(px + Math.cos(pa)*tl, py + Math.sin(pa)*tl,
+           px - Math.cos(pa)*tl, py - Math.sin(pa)*tl,
+           cBright, 0.35 + e*0.2, 0.6);
+    }
+  }
+
+  // ══════════════════════════════════════════════
+  // LAYER 7 — network nodes on 3-D sphere (only lines + squares)
+  // ══════════════════════════════════════════════
+  const visibleNodes = [];
+  reactor.nodes.forEach(n => {
+    n.theta += n.speed * (1 + e * 2);
+    const pt = spherePoint(sr * 0.90, n.theta, n.phi);
+    if (pt.z >= -sr * 0.05) {
+      const depthFactor = (pt.z + sr) / (2 * sr);
+      visibleNodes.push({ x: pt.x, y: pt.y, z: pt.z, depth: depthFactor, size: n.size });
+    }
+  });
+
+  // Connections
+  for (let i=0;i<visibleNodes.length;i++) {
+    for (let j=i+1;j<visibleNodes.length;j++) {
+      const dx = visibleNodes[i].x - visibleNodes[j].x;
+      const dy = visibleNodes[i].y - visibleNodes[j].y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const maxD = 34 + e*18;
+      if (dist < maxD) {
+        const a = (1 - dist/maxD) * 0.28 * visibleNodes[i].depth;
+        line(visibleNodes[i].x, visibleNodes[i].y,
+             visibleNodes[j].x, visibleNodes[j].y,
+             cMain, a, 0.5);
+      }
+    }
+  }
+
+  // Node markers — squares not circles
+  visibleNodes.forEach(n => {
+    const sz = n.size * (0.6 + n.depth*0.8) * (0.9 + e*0.5);
+    const a = 0.35 + n.depth * 0.6;
+    square(n.x, n.y, sz * 1.6, cMain, a * 0.7);
+    // Bright centre pixel
+    ctx.fillStyle = cBright + (0.7 + n.depth * 0.3) + ')';
+    ctx.fillRect(n.x - 0.5, n.y - 0.5, 1, 1);
+  });
+
+  // ══════════════════════════════════════════════
+  // LAYER 8 — inner core geometric structure
+  // ══════════════════════════════════════════════
+  const innerRot = t * 0.5;
+  // Rotating outer hexagon
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.rotate(innerRot * 0.3);
+  ctx.beginPath();
+  for (let i=0;i<6;i++) {
+    const a = (i/6)*Math.PI*2;
+    const x = Math.cos(a)*sr*0.22, y = Math.sin(a)*sr*0.22;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = cMain + (0.60 + e*0.30) + ')';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.restore();
+
+  // Counter-rotating square
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.rotate(-innerRot * 0.45);
+  ctx.beginPath();
+  const sq = sr * 0.15;
+  ctx.rect(-sq, -sq, sq*2, sq*2);
+  ctx.strokeStyle = cBright + (0.70 + e*0.20) + ')';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+  ctx.restore();
+
+  // Innermost fixed diamond
+  diamond(CX, CY, sr*0.09, cAccent, 0.80 + e*0.20, 1.2);
+
+  // Core crosshair (tiny)
+  const cl = sr * 0.05;
+  line(CX-cl, CY, CX+cl, CY, cAccent, 0.9, 0.8);
+  line(CX, CY-cl, CX, CY+cl, cAccent, 0.9, 0.8);
+
+  // ══════════════════════════════════════════════
+  // LAYER 9 — HUD tick marks at cardinal & diagonal positions
+  // ══════════════════════════════════════════════
+  const hudRots = [0, Math.PI/4, Math.PI/2, 3*Math.PI/4, Math.PI, 5*Math.PI/4, 3*Math.PI/2, 7*Math.PI/4];
+  hudRots.forEach((a, i) => {
+    const isCard = i%2===0;
+    const r0 = sr * (isCard ? 0.96 : 0.93);
+    const r1 = sr * (isCard ? 1.06 : 1.02);
+    const w  = isCard ? 1.0 : 0.6;
+    const al = isCard ? 0.70 : 0.45;
+    line(CX+Math.cos(a)*r0, CY+Math.sin(a)*r0,
+         CX+Math.cos(a)*r1, CY+Math.sin(a)*r1,
+         cBright, al + e*0.25, w);
+  });
+
+  // ══════════════════════════════════════════════
+  // LAYER 10 — energy arc (bright partial ring when active)
+  // ══════════════════════════════════════════════
+  if (e > 0.05) {
+    const arc = Math.PI * 2 * e;
+    const aRot = t * 1.5;
+    ctx.beginPath();
+    ctx.arc(CX, CY, sr * 0.88, aRot, aRot + arc);
+    ctx.strokeStyle = cBright + (0.5 + e*0.5) + ')';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // End cap tick
+    const ex = CX + Math.cos(aRot+arc) * sr*0.88;
+    const ey = CY + Math.sin(aRot+arc) * sr*0.88;
+    const na = aRot+arc + Math.PI/2;
+    line(ex+Math.cos(na)*4, ey+Math.sin(na)*4,
+         ex-Math.cos(na)*4, ey-Math.sin(na)*4,
+         cAccent, 0.9, 1.2);
+  }
+}
+
+// Animate scale and energy
+function animateReactor(ts) {
+  const easeSpeed = 0.06;
+  reactor.scale  = lerp(reactor.scale,  reactor.targetScale,  easeSpeed);
+  reactor.energy = lerp(reactor.energy, reactor.targetEnergy, easeSpeed);
+  // Idle breathing
+  if (reactor.mode === 'idle') {
+    reactor.targetScale  = 1 + Math.sin(ts * 0.001 * 0.8) * 0.025;
+    reactor.targetEnergy = 0.15 + Math.sin(ts * 0.001 * 0.5) * 0.08;
+  }
+  drawReactor(ts);
+  requestAnimationFrame(animateReactor);
+}
+requestAnimationFrame(animateReactor);
+
+function setReactorMode(mode) {
+  reactor.mode = mode;
+  glowRing.className = 'reactor-glow-ring' + (mode !== 'idle' ? ' ' + mode : '');
+  if (mode === 'idle')      { reactor.targetScale = 1;   reactor.targetEnergy = 0.15; }
+  if (mode === 'listening') { reactor.targetScale = 0.88; reactor.targetEnergy = 0.6; }
+  if (mode === 'speaking')  { reactor.targetScale = 1.12; reactor.targetEnergy = 1.0; }
+}
+
+// Speaking energy pulse — makes the sphere "breathe" with speech
+let speakPulseTimer = null;
+function startSpeakPulse() {
+  if (speakPulseTimer) return;
+  speakPulseTimer = setInterval(() => {
+    if (reactor.mode !== 'speaking') { clearInterval(speakPulseTimer); speakPulseTimer = null; return; }
+    reactor.targetScale  = 1.05 + Math.random() * 0.14;
+    reactor.targetEnergy = 0.7  + Math.random() * 0.3;
+  }, 160);
+}
+
+// Click on canvas = same as old coreBtn
+reactorCanvas.addEventListener('click', handleCoreClick);
+reactorCanvas.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') handleCoreClick(); });
+reactorCanvas.setAttribute('tabindex', '0');
+
+// ── Provider definitions ──
+const PROVIDERS = {
+  anthropic: {
+    label: 'CLAUDE',
+    models: [
+      { id: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
+      { id: 'claude-opus-4-5',          label: 'Claude Opus 4.5' },
+      { id: 'claude-haiku-4-5-20251001',label: 'Claude Haiku 4.5' },
+    ],
+    placeholder: 'sk-ant-api03-...',
+  },
+  openai: {
+    label: 'GPT',
+    models: [
+      { id: 'gpt-4o',       label: 'GPT-4o' },
+      { id: 'gpt-4o-mini',  label: 'GPT-4o Mini' },
+      { id: 'gpt-4-turbo',  label: 'GPT-4 Turbo' },
+      { id: 'o3-mini',      label: 'o3-mini' },
+    ],
+    placeholder: 'sk-...',
+  },
+  gemini: {
+    label: 'GEMINI',
+    models: [
+      { id: 'gemini-2.0-flash',      label: 'Gemini 2.0 Flash' },
+      { id: 'gemini-2.5-pro-preview-05-06', label: 'Gemini 2.5 Pro' },
+      { id: 'gemini-1.5-pro',        label: 'Gemini 1.5 Pro' },
+    ],
+    placeholder: 'AIza...',
+  },
+  deepseek: {
+    label: 'DEEPSEEK',
+    models: [
+      { id: 'deepseek-chat',    label: 'DeepSeek Chat (V3)' },
+      { id: 'deepseek-reasoner',label: 'DeepSeek Reasoner (R1)' },
+    ],
+    placeholder: 'sk-...',
+  },
+};
+
+const SYSTEM_PROMPT = "You are J.A.R.V.I.S., Tony Stark's AI assistant — intelligent, witty, slightly formal, occasionally dry. Reply concisely in max 2-3 sentences. Respond in the same language the user speaks. No markdown.";
+
+// ── State ──
+let isListening = false;
+let isSpeaking  = false;
+let muted       = false;
+let recognition = null;
+let barAnim     = null;
+let history     = [];
+
+// ── Provider / model / key persistence ──
+function storageKey(provider) { return `jarvis_key_${provider}`; }
+
+function populateModels(provider) {
+  modelSel.innerHTML = '';
+  PROVIDERS[provider].models.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.id; o.textContent = m.label;
+    modelSel.appendChild(o);
+  });
+  const savedModel = localStorage.getItem(`jarvis_model_${provider}`);
+  if (savedModel) modelSel.value = savedModel;
+}
+
+function loadProviderKey(provider) {
+  const k = localStorage.getItem(storageKey(provider)) || '';
+  apiKeyInput.value = k;
+  apiKeyInput.placeholder = PROVIDERS[provider].placeholder;
+  if (k) {
+    apiKeyInput.classList.add('saved');
+    apiKeyStatus.textContent = 'KEY LOADED';
+    apiKeyStatus.className = 'apikey-status ok';
+  } else {
+    apiKeyInput.classList.remove('saved');
+    apiKeyStatus.textContent = '';
+    apiKeyStatus.className = 'apikey-status';
+  }
+}
+
+function initProvider(provider) {
+  populateModels(provider);
+  loadProviderKey(provider);
+  updateReadout();
+}
+
+// Restore saved provider
+const savedProvider = localStorage.getItem('jarvis_provider') || 'anthropic';
+providerSel.value = savedProvider;
+initProvider(savedProvider);
+
+providerSel.addEventListener('change', () => {
+  const p = providerSel.value;
+  localStorage.setItem('jarvis_provider', p);
+  history = [];
+  initProvider(p);
+});
+
+modelSel.addEventListener('change', () => {
+  localStorage.setItem(`jarvis_model_${providerSel.value}`, modelSel.value);
+  updateReadout();
+});
+
+apiKeyInput.addEventListener('input', () => {
+  const v = apiKeyInput.value.trim();
+  apiKeyInput.classList.remove('saved');
+  if (v.length > 8) {
+    localStorage.setItem(storageKey(providerSel.value), v);
+    apiKeyInput.classList.add('saved');
+    apiKeyStatus.textContent = 'KEY SAVED';
+    apiKeyStatus.className = 'apikey-status ok';
+  } else if (v.length === 0) {
+    localStorage.removeItem(storageKey(providerSel.value));
+    apiKeyStatus.textContent = '';
+    apiKeyStatus.className = 'apikey-status';
+  } else {
+    apiKeyStatus.textContent = 'TOO SHORT';
+    apiKeyStatus.className = 'apikey-status err';
+  }
+});
+
+function getApiKey() {
+  return apiKeyInput.value.trim() || localStorage.getItem(storageKey(providerSel.value)) || '';
+}
+function getModel() { return modelSel.value; }
+function getProvider() { return providerSel.value; }
+
+// ── API call logic ──
+async function callAnthropic(apiKey, model, messages) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model, max_tokens: 1000, system: SYSTEM_PROMPT, messages })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.content?.[0]?.text || '';
+}
+
+async function callOpenAI(apiKey, model, messages) {
+  const msgs = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+    body: JSON.stringify({ model, max_tokens: 1000, messages: msgs })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.choices?.[0]?.message?.content || '';
+}
+
+async function callGemini(apiKey, model, messages) {
+  const contents = messages.map(m => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }]
+  }));
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents
+    })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
+async function callDeepSeek(apiKey, model, messages) {
+  const msgs = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const res = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+    body: JSON.stringify({ model, max_tokens: 1000, messages: msgs })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.choices?.[0]?.message?.content || '';
+}
+
+async function askAI(userText) {
+  const apiKey  = getApiKey();
+  const provider= getProvider();
+  const model   = getModel();
+
+  if (!apiKey) {
+    addMsg('assistant', 'No API key configured, sir. Please enter your key in the NEURAL CORE CONFIG panel.');
+    setStatus('API key missing', 'error');
+    return;
+  }
+
+  history.push({ role: 'user', content: userText });
+  const thinkEl = addThinking();
+  sysReadout.textContent = `PROCESSING // ${PROVIDERS[provider].label} // NEURAL NET ACTIVE`;
+
+  try {
+    let reply = '';
+    if      (provider === 'anthropic') reply = await callAnthropic(apiKey, model, history);
+    else if (provider === 'openai')    reply = await callOpenAI(apiKey, model, history);
+    else if (provider === 'gemini')    reply = await callGemini(apiKey, model, history);
+    else if (provider === 'deepseek')  reply = await callDeepSeek(apiKey, model, history);
+
+    if (!reply) reply = 'I apologize, sir. The response was empty.';
+    history.push({ role: 'assistant', content: reply });
+    thinkEl.remove();
+    addMsg('assistant', reply);
+    updateReadout();
+    speak(reply);
+  } catch (e) {
+    thinkEl.remove();
+    const errMsg = `Neural link error: ${e.message || 'unknown fault'}.`;
+    addMsg('assistant', errMsg);
+    setStatus('Connection error', 'error');
+    sysReadout.textContent = 'SYS v2.0 // CONNECTION ERROR';
+    speak('Neural link error, sir.');
+  }
+}
+
+// ── UI helpers ──
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function setStatus(msg, type) {
+  statusLine.textContent = msg.toUpperCase();
+  statusLine.className = 'status-line' + (type ? ' ' + type : '');
+}
+
+function updateReadout() {
+  const p = getProvider();
+  const m = modelSel.options[modelSel.selectedIndex]?.text || getModel();
+  const t = new Date().toTimeString().slice(0,8);
+  sysReadout.textContent = `SYS v2.0 // ${PROVIDERS[p].label} // ${m} // ${t}`;
+}
+
+function animBars(on, amber) {
+  freqBars.classList.toggle('show', on);
+  freqBars.classList.toggle('speaking', !!amber);
+  if (barAnim) clearInterval(barAnim);
+  const bars = freqBars.querySelectorAll('.freq-bar');
+  if (!on) { bars.forEach(b => b.style.height = '4px'); return; }
+  barAnim = setInterval(() => {
+    bars.forEach(b => { b.style.height = (3 + Math.random() * (amber ? 30 : 22)) + 'px'; });
+  }, 90);
+}
+
+function setCore(mode) {
+  // mode: '' = idle, 'listening', 'speaking'
+  setReactorMode(mode || 'idle');
+  if (mode === 'speaking') startSpeakPulse();
+}
+
+function handleCoreClick() {
+  if (isSpeaking) { window.speechSynthesis.cancel(); finishSpeaking(); return; }
+  if (isListening) {
+    recognition && recognition.stop();
+    isListening = false; setCore(''); animBars(false);
+    setStatus('System standby — activate core to begin');
+    return;
+  }
+  startListening();
+}
+
+function addMsg(role, text) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + role;
+  wrap.innerHTML = `<div class="msg-label">${role === 'user' ? 'OPERATOR' : 'J.A.R.V.I.S.'}</div><div class="msg-text">${escHtml(text)}</div>`;
+  chatInner.appendChild(wrap);
+  chatInner.scrollTop = chatInner.scrollHeight;
+  return wrap;
+}
+
+function addThinking() {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg assistant thinking-msg';
+  wrap.innerHTML = `<div class="msg-label">J.A.R.V.I.S.</div><div class="msg-text"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>`;
+  chatInner.appendChild(wrap);
+  chatInner.scrollTop = chatInner.scrollHeight;
+  return wrap;
+}
+
+function escHtml(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function speak(text) {
+  if (muted || !window.speechSynthesis) { finishSpeaking(); return; }
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = langSel.value; u.rate = 0.95; u.pitch = 0.85;
+  setCore('speaking');
+  setStatus('Responding — stand by', 'speaking');
+  animBars(true, true);
+  u.onend = finishSpeaking; u.onerror = finishSpeaking;
+  window.speechSynthesis.speak(u);
+}
+
+function finishSpeaking() {
+  isSpeaking = false;
+  setCore('');
+  setStatus('System standby — activate core to begin');
+  animBars(false);
+}
+
+function submitText() {
+  const txt = textInput.value.trim();
+  if (!txt) return;
+  textInput.value = '';
+  addMsg('user', txt);
+  askAI(txt);
+}
+
+sendBtn.addEventListener('click', submitText);
+textInput.addEventListener('keydown', e => { if (e.key === 'Enter') submitText(); });
+
+function startListening() {
+  if (!SR) { setStatus('Speech recognition unavailable', 'error'); return; }
+  recognition = new SR();
+  recognition.lang = langSel.value;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    isListening = true;
+    setCore('listening');
+    setStatus('Listening — speak now', 'listening');
+    animBars(true, false);
+  };
+
+  recognition.onresult = (e) => {
+    const t = e.results[0][0].transcript.trim();
+    if (!t) return;
+    isListening = false;
+    setCore(''); animBars(false);
+    setStatus('Processing input…');
+    addMsg('user', t);
+    askAI(t);
+  };
+
+  recognition.onerror = (e) => {
+    isListening = false; setCore(''); animBars(false);
+    if (e.error === 'not-allowed') setStatus('Microphone access denied', 'error');
+    else if (e.error === 'no-speech') setStatus('No speech detected — try again');
+    else setStatus('Recognition error: ' + e.error, 'error');
+  };
+
+  recognition.onend = () => {
+    if (isListening) { isListening = false; setCore(''); animBars(false); }
+  };
+
+  recognition.start();
+}
+
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  muteBtn.textContent = muted ? '[ AUDIO OFF ]' : '[ AUDIO ON ]';
+  muteBtn.classList.toggle('muted', muted);
+  if (muted && isSpeaking) { window.speechSynthesis.cancel(); finishSpeaking(); }
+});
+
+clearBtn.addEventListener('click', () => {
+  chatInner.innerHTML = ''; history = [];
+  recognition && recognition.stop();
+  window.speechSynthesis.cancel();
+  isListening = false; isSpeaking = false;
+  setCore(''); animBars(false);
+  setStatus('Communication log cleared — system standby');
+  addMsg('assistant', 'Log cleared, sir. Ready for new instructions.');
+});
+
+if (!SR) {
+  setStatus('Speech recognition not supported — use Chrome/Edge', 'error');
+  reactorCanvas.style.opacity = '0.3';
+  reactorCanvas.style.pointerEvents = 'none';
+}
+
+const sleepBtn     = document.getElementById('sleepBtn');
+const sleepOverlay = document.getElementById('sleepOverlay');
+const wakeFlash    = document.getElementById('wakeFlash');
+const clap1dot     = document.getElementById('clap1dot');
+const clap2dot     = document.getElementById('clap2dot');
+
+// ── Sleep / Wake ──
+let sleeping = false;
+let clapAudioCtx = null;
+let clapAnalyser = null;
+let clapSource   = null;
+let clapStream   = null;
+let clapMonitor  = null;
+
+// Clap detection state
+let lastClapTime  = 0;
+let clapCount     = 0;
+const CLAP_THRESHOLD   = 0.38;   // amplitude 0–1
+const CLAP_COOLDOWN_MS = 250;    // ignore noise after a clap
+const DOUBLE_CLAP_MS   = 900;    // window for second clap
+
+function flashDot(dot) {
+  dot.classList.add('flash');
+  setTimeout(() => dot.classList.remove('flash'), 300);
+}
+
+function wakeUp() {
+  // Flash effect
+  wakeFlash.classList.add('show');
+  setTimeout(() => wakeFlash.classList.remove('show'), 200);
+
+  sleeping = false;
+  sleepOverlay.classList.remove('active');
+  sleepBtn.textContent = '[ SLEEP ]';
+  sleepBtn.classList.remove('sleep-active');
+  setStatus('System standby — activate core to begin');
+  setReactorMode('idle');
+  reactor.targetScale  = 1;
+  reactor.targetEnergy = 0.15;
+
+  // Stop clap monitoring
+  stopClapMonitor();
+  clapCount = 0;
+}
+
+function goSleep() {
+  sleeping = true;
+  sleepOverlay.classList.add('active');
+  sleepBtn.textContent = '[ WAKE ]';
+  sleepBtn.classList.add('sleep-active');
+
+  // Stop any ongoing voice interaction
+  if (isListening) { recognition && recognition.stop(); isListening = false; setCore(''); animBars(false); }
+  if (isSpeaking)  { window.speechSynthesis.cancel(); finishSpeaking(); }
+
+  setReactorMode('idle');
+  reactor.targetScale  = 0.5;
+  reactor.targetEnergy = 0.02;
+
+  clapCount = 0;
+  startClapMonitor();
+}
+
+async function startClapMonitor() {
+  try {
+    clapStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    clapAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    clapSource   = clapAudioCtx.createMediaStreamSource(clapStream);
+    clapAnalyser = clapAudioCtx.createAnalyser();
+    clapAnalyser.fftSize = 256;
+    clapSource.connect(clapAnalyser);
+
+    const buf = new Float32Array(clapAnalyser.fftSize);
+    let inClap = false;
+
+    clapMonitor = setInterval(() => {
+      if (!sleeping) return;
+      clapAnalyser.getFloatTimeDomainData(buf);
+      const peak = buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
+      const now = Date.now();
+      if (peak > CLAP_THRESHOLD && !inClap && (now - lastClapTime) > CLAP_COOLDOWN_MS) {
+        inClap = true;
+        lastClapTime = now;
+
+        clapCount++;
+        if (clapCount === 1) {
+          flashDot(clap1dot);
+          // Reset if second clap doesn't arrive in time
+          setTimeout(() => { if (clapCount === 1) clapCount = 0; }, DOUBLE_CLAP_MS);
+        } else if (clapCount === 2) {
+          flashDot(clap2dot);
+          setTimeout(wakeUp, 180); // slight delay for visual feedback
+        }
+
+        setTimeout(() => { inClap = false; }, CLAP_COOLDOWN_MS);
+      }
+    }, 30);
+
+  } catch(e) {
+    // Mic not available — allow manual wake via button
+    console.warn('Clap monitor: mic unavailable', e);
+  }
+}
+
+function stopClapMonitor() {
+  if (clapMonitor) { clearInterval(clapMonitor); clapMonitor = null; }
+  if (clapSource)  { try { clapSource.disconnect(); } catch(_){} clapSource = null; }
+  if (clapAudioCtx){ try { clapAudioCtx.close(); }   catch(_){} clapAudioCtx = null; }
+  if (clapStream)  { clapStream.getTracks().forEach(t => t.stop()); clapStream = null; }
+}
+
+sleepBtn.addEventListener('click', () => {
+  if (sleeping) wakeUp(); else goSleep();
+});
+
+// Also allow clicking the sleep overlay itself to wake (fallback)
+sleepOverlay.addEventListener('click', wakeUp);
+
+// ── Wake Word Detection ──
+const wakeWordDot    = document.getElementById('wakeWordDot');
+const wakeWordLabel  = document.getElementById('wakeWordLabel');
+const wakeWordInput  = document.getElementById('wakeWordInput');
+const wakeWordToggle = document.getElementById('wakeWordToggle');
+
+let wakeWordEnabled   = false;
+let wakeRecognition   = null;
+let wakeWordRestartTimer = null;
+let wakeWordDetecting = false; // true while main recognition is running after wake
+
+function getWakeWord() {
+  return (wakeWordInput.value || 'jarvis').trim().toLowerCase();
+}
+
+function setWakeStatus(state) {
+  // state: 'off' | 'listening' | 'detected'
+  wakeWordDot.className   = 'wake-word-dot' + (state !== 'off' ? ' ' + state : '');
+  wakeWordLabel.className = 'wake-word-label' + (state !== 'off' ? ' ' + state : '');
+  if (state === 'off')      wakeWordLabel.textContent = 'WAKE WORD: OFFLINE';
+  if (state === 'active')   wakeWordLabel.textContent = `WAKE WORD: LISTENING FOR "${getWakeWord().toUpperCase()}"`;
+  if (state === 'detected') wakeWordLabel.textContent = `WAKE WORD DETECTED — ACTIVATING MIC`;
+}
+
+function startWakeRecognition() {
+  if (!SR || !wakeWordEnabled || isListening || isSpeaking || sleeping) return;
+  if (wakeRecognition) { try { wakeRecognition.stop(); } catch(_){} }
+
+  wakeRecognition = new SR();
+  wakeRecognition.lang = langSel.value;
+  wakeRecognition.interimResults = true;   // continuous interim for fast detection
+  wakeRecognition.maxAlternatives = 3;
+  wakeRecognition.continuous = false;      // restart loop manually for reliability
+
+  wakeRecognition.onstart = () => {
+    if (wakeWordEnabled && !isListening && !isSpeaking) setWakeStatus('active');
+  };
+
+  wakeRecognition.onresult = (e) => {
+    if (!wakeWordEnabled || isListening || isSpeaking) return;
+    const ww = getWakeWord();
+    // Check all results including interim
+    for (let ri = 0; ri < e.results.length; ri++) {
+      for (let ai = 0; ai < e.results[ri].length; ai++) {
+        const transcript = e.results[ri][ai].transcript.toLowerCase();
+        if (transcript.includes(ww)) {
+          // Wake word found!
+          try { wakeRecognition.stop(); } catch(_){}
+          setWakeStatus('detected');
+          // Brief flash then start main listening
+          setTimeout(() => {
+            if (wakeWordEnabled && !isListening && !isSpeaking && !sleeping) {
+              setWakeStatus('off');
+              startListening();
+              // Re-arm wake word after main recognition finishes
+              // (handled in recognition.onend / finishSpeaking via scheduleWakeRestart)
+            }
+          }, 400);
+          return;
+        }
+      }
+    }
+  };
+
+  wakeRecognition.onerror = (e) => {
+    if (e.error === 'no-speech' || e.error === 'network') {
+      // Normal — restart loop
+      scheduleWakeRestart(800);
+    } else if (e.error === 'not-allowed') {
+      stopWakeWord();
+      setStatus('Microphone access denied', 'error');
+    }
+  };
+
+  wakeRecognition.onend = () => {
+    if (wakeWordEnabled && !isListening && !isSpeaking && !sleeping) {
+      scheduleWakeRestart(400);
+    }
+  };
+
+  try { wakeRecognition.start(); } catch(_) { scheduleWakeRestart(1000); }
+}
+
+function scheduleWakeRestart(delay) {
+  if (wakeWordRestartTimer) clearTimeout(wakeWordRestartTimer);
+  wakeWordRestartTimer = setTimeout(() => {
+    if (wakeWordEnabled && !isListening && !isSpeaking && !sleeping) {
+      startWakeRecognition();
+    }
+  }, delay);
+}
+
+function stopWakeWord() {
+  wakeWordEnabled = false;
+  if (wakeWordRestartTimer) { clearTimeout(wakeWordRestartTimer); wakeWordRestartTimer = null; }
+  if (wakeRecognition) { try { wakeRecognition.stop(); } catch(_){} wakeRecognition = null; }
+  wakeWordToggle.textContent = '[ ENABLE ]';
+  wakeWordToggle.classList.remove('on');
+  setWakeStatus('off');
+}
+
+function enableWakeWord() {
+  if (!SR) { setStatus('Speech recognition not supported', 'error'); return; }
+  wakeWordEnabled = true;
+  wakeWordToggle.textContent = '[ DISABLE ]';
+  wakeWordToggle.classList.add('on');
+  startWakeRecognition();
+}
+
+wakeWordToggle.addEventListener('click', () => {
+  if (wakeWordEnabled) stopWakeWord(); else enableWakeWord();
+});
+
+wakeWordInput.addEventListener('change', () => {
+  if (wakeWordEnabled) {
+    // Restart with new word
+    if (wakeRecognition) { try { wakeRecognition.stop(); } catch(_){} }
+    scheduleWakeRestart(300);
+  }
+});
+
+// Re-arm wake word after main recognition finishes
+// Hook into existing finishSpeaking and startListening
+const _origFinishSpeaking = finishSpeaking;
+finishSpeaking = function() {
+  _origFinishSpeaking();
+  if (wakeWordEnabled) scheduleWakeRestart(600);
+};
+
+// Also re-arm if main recognition ends without speaking (e.g. no-speech)
+const _origStartListening = startListening;
+startListening = function() {
+  // Pause wake word while main mic is running
+  if (wakeWordRestartTimer) { clearTimeout(wakeWordRestartTimer); wakeWordRestartTimer = null; }
+  if (wakeRecognition) { try { wakeRecognition.stop(); } catch(_){} wakeRecognition = null; }
+  setWakeStatus('off');
+  _origStartListening();
+};
+
+// Re-arm after recognition.onend in startListening when no result
+// Patch: override recognition.onend post-creation via wrapper
+const __origStartListening = startListening;
+// Already patched above; additionally monitor isListening going false without isSpeaking
+setInterval(() => {
+  if (wakeWordEnabled && !isListening && !isSpeaking && !sleeping) {
+    if (!wakeRecognition && !wakeWordRestartTimer) {
+      scheduleWakeRestart(500);
+    }
+  }
+}, 2000);
+
+setInterval(() => { if (!isSpeaking && !isListening) updateReadout(); }, 1000);
+</script>
+</body>
+</html>
